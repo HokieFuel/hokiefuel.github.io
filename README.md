@@ -8,6 +8,27 @@ In food courts like Turner, Owens, West End, Squires and Perry Place, **every pl
 
 **Build-your-own counters** (Tazon, Variabowl, Ciotola, Rambutan, Rambutan Pho, Fresh & Feta, Veloce, Rosso, Burger '37, Corner '24 subs, Xpress Lane subs) get a step-by-step order: bread or base, protein, cheese, each topping, sauce, plus which high-calorie extras to skip. These choices come from VT's menu sections, such as "Tazon - Bases", "Tazon - Protein" and "Tazon - Toppings".
 
+## New in v2
+
+- **Today (macro tracker):** tap **I ate this** on any result, search today's menu across every hall, or quick-add outside food. Save "My usual shake" for one-tap logging. Optional daily goals, progress bars, a 7-day history and a weekly summary to share. Resets at midnight.
+- **What should I eat next?** It uses what you've logged and your goals to pick a meal that fits what you have left, from what VT is serving now. A generic tracker can't do this, so lead your marketing with it.
+- **Supportive by design:** goals are optional, calories can be hidden (Today → ⚙︎), there are no red "over" warnings, and nothing is set by default. A gentle note points to VT's free dietitians if someone enters a very low calorie goal.
+- **Everything stays on the phone** (localStorage). iPhones can clear data for sites people rarely open, so the app nudges iPhone users to Add to Home Screen.
+- **Quick wins:** Share button, meal-time switcher (breakfast/lunch/dinner/late night, today or tomorrow), returning users go straight to results (Edit to change answers), clear "dishes fit so far" label.
+- **Coming back:** "Your saved meal is on today" alerts on the home screen, an **Open now** tab (closing soon, open late), smarter filters (no fish, high fiber, low sodium, no repeats from yesterday), and dark mode (automatic, or set in Today → ⚙︎).
+
+### Turn on visitor counts (GoatCounter)
+1. Sign up free at goatcounter.com and pick a code, e.g. `hokiefuel`.
+2. In `js/app.js`, set `const GOATCOUNTER = "hokiefuel";` and push.
+3. Your dashboard (`https://hokiefuel.goatcounter.com`) shows visits plus events: `home-screen-install`, `app-open`, `recommend`, `ate-menu`, `ate-search`, `ate-quick`, `save`, `share`, `what-next`, `local-click/<id>`.
+
+### Near-campus listings (for spring)
+The **Near campus** tab appears only when `data/local.json` has listings. Add one per meal:
+```json
+{"listings":[{"id":"cosmic-bowl","name":"Example Restaurant","item":"Chicken Rice Bowl","cal":620,"p":45,"c":70,"f":15,"price":"$11","url":"https://example.com","featured":true,"note":"10% off with Hokie Passport"}]}
+```
+`featured: true` shows a **Featured** label (use it for paid listings). Each tap is counted as `local-click/<id>` in GoatCounter, which is the number to show a business.
+
 ## How it works
 
 ```

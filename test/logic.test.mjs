@@ -4,9 +4,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
-const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-const code = html.slice(html.indexOf("/*LOGIC-START*/"), html.indexOf("/*LOGIC-END*/"));
-const ctx = vm.createContext({ Intl, Math, Map, Set, Number, String, Object, Array });
+const code = await readFile(new URL("../js/logic.js", import.meta.url), "utf8");
+const ctx = vm.createContext({ Intl, Math, Map, Set, Number, String, Object, Array, Date });
 vm.runInContext(code + ";this.L={etNow,openStatus,periodAt,recommend,countOptions,scorePlate,sumPlate,fmtTime};", ctx);
 const L = ctx.L;
 const at = (h, m = 0) => ({ iso: "2026-11-16", mins: h * 60 + m, hour: h });
@@ -115,3 +114,53 @@ assert.ok(L.recommend(data, { goal: "protein", hunger: "meal", diet: ["none"], w
 console.log("Build-your-own tests passed ✔");
 
 console.log("All logic tests passed ✔");
+
+/* ---------------- tracker math ---------------- */
+vm.runInContext(";this.T={totals,remaining,nextMealTarget,pruneLog,weekSummary,eatenOn,searchMenu,campusStatus,addDays,mealSlot,dietOK,isFish};", ctx);
+const T = ctx.T;
+const E = (cal, p, c = 0, f = 0, extra = {}) => ({ cal, p, c, f, ...extra });
+assert.equal(JSON.stringify(T.totals([E(500, 40, 50, 10), E(300.4, 20.6, 10, 5)])), JSON.stringify({ cal: 800, p: 61, c: 60, f: 15 }));
+assert.equal(JSON.stringify(T.remaining({ cal: 2400, p: 120 }, { cal: 2600, p: 50, c: 0, f: 0 })), JSON.stringify({ cal: 0, p: 70, c: null, f: null }), "never negative, null without a goal");
+// breakfast + lunch logged, dinner time: all that's left goes to dinner
+let nm = T.nextMealTarget({ cal: 2400, p: 150 }, { cal: 1500, p: 80, c: 0, f: 0 }, 18 * 60);
+assert.equal(nm.mealsLeft, 1); assert.equal(nm.target.cal, 900); assert.equal(nm.target.p, 70);
+// at lunch, what's left is split over lunch and dinner
+nm = T.nextMealTarget({ cal: 2400, p: 150 }, { cal: 500, p: 30, c: 0, f: 0 }, 12 * 60);
+assert.equal(nm.mealsLeft, 2); assert.equal(nm.target.p, 60); assert.equal(nm.target.cal, 950);
+// floors keep the suggestion a real meal even when nearly done
+nm = T.nextMealTarget({ cal: 2400, p: 150 }, { cal: 2350, p: 148, c: 0, f: 0 }, 19 * 60);
+assert.equal(nm.target.cal, 300); assert.equal(nm.target.p, 15);
+assert.equal(T.nextMealTarget({}, { cal: 0, p: 0 }, 600), null, "no goals -> no target");
+// history
+const log = { days: { "2026-12-01": [E(2000, 100)], "2026-12-06": [E(2200, 130, 0, 0, { items: [{ id: "x1", n: "Chicken Parm" }] })], "2026-12-07": [E(900, 60)], "2026-11-01": [E(1, 1)] } };
+assert.ok(!("2026-11-01" in T.pruneLog(log, "2026-12-07", 14).days), "old days pruned");
+const wk = T.weekSummary(log, "2026-12-07");
+assert.equal(wk.days.length, 7); assert.equal(wk.days[6].iso, "2026-12-07"); assert.equal(wk.logged, 3); assert.equal(wk.avg.p, 97);
+assert.ok(T.eatenOn(log, "2026-12-06").has("x1") && T.eatenOn(log, "2026-12-06").has("Chicken Parm"));
+assert.equal(T.addDays("2026-12-31", 1), "2027-01-01");
+assert.equal(T.mealSlot(22 * 60), "n"); assert.equal(T.mealSlot(60), "n"); assert.equal(T.mealSlot(12 * 60), "l");
+// filters
+assert.equal(T.isFish({ n: "Seared Yellowfin Tuna", al: "" }), true);
+assert.equal(T.isFish({ n: "Shrimp Fried Rice", al: "" }), true);
+assert.equal(T.isFish({ n: "Grilled Chicken", al: "Soybeans" }), false);
+assert.equal(T.dietOK({ n: "Salmon Bowl", v: ["glutenfree"], al: "Fish" }, ["fishfree"]), false);
+assert.equal(T.dietOK({ n: "Chicken", v: [], al: "" }, ["none", "highfiber", "norepeat"]), true, "preferences never exclude by label");
+// no repeats + low sodium flow through recommend
+const ate = new Set(["Grilled Chicken Breast"]);
+let rr = L.recommend(data, { goal: "protein", hunger: "meal", diet: ["none"], where: "any", avoid: ate }, at(12, 30));
+assert.ok(rr.plates.every(p => p.plate.every(i => i.n !== "Grilled Chicken Breast")), "yesterday's food skipped");
+rr = L.recommend(data, { goal: "bulk", hunger: "starving", diet: ["lowsodium"], where: "any" }, at(12, 30));
+assert.ok(rr.plates.every(p => p.plate.every(i => i.sod <= 900)), "low sodium");
+// target mode picks a plate near the protein still needed
+rr = L.recommend(data, { goal: "protein", hunger: "meal", diet: ["none"], where: "any", target: { cal: 500, p: 40 } }, at(12, 30));
+assert.ok(rr.plates.length && Math.abs(rr.plates[0].t.p - 40) <= 15, `target protein (got ${rr.plates[0].t.p})`);
+// search + open-now
+const sr = T.searchMenu(data, "chicken");
+assert.ok(sr.length && sr.every(i => /chicken/i.test(i.n)) && sr[0].loc && sr[0].station);
+const cs = T.campusStatus(data, 19 * 60);
+const dxU = cs.find(h => h.loc.name === "DX").units[0];
+assert.equal(dxU.open, true); assert.equal(dxU.late, true, "DX open past 10pm is 'late'");
+const turnerAt = T.campusStatus(data, 15 * 60 + 10).find(h => h.loc.name === "Turner Place");
+const atomic = turnerAt.units.find(u => /Atomic/.test(u.name));
+assert.equal(atomic.soon, true, "Atomic closes 3:30 -> closes soon at 3:10"); assert.equal(atomic.closesIn, 20);
+console.log("Tracker tests passed ✔");

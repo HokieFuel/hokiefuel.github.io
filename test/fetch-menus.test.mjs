@@ -25,7 +25,8 @@ globalThis.fetch = async (url) => {
   return { ok: false, status: 404, json: async () => ({}) };
 };
 
-const out = await run({ outFile: new URL("./out-today.json", import.meta.url).pathname });
+const out = await run({ outFile: new URL("./out-today.json", import.meta.url).pathname, tomorrowFile: new URL("./out-tomorrow.json", import.meta.url).pathname });
+assert.ok(requested.some(u => u.includes("dtdate=") && !u.includes(encodeURIComponent(out.date.slice(5,7)+"/"+out.date.slice(8,10)))), "also fetched tomorrow");
 const loc = n => out.locations.find(l => l.num === n);
 const item = (l, name) => loc(l).items.find(i => i.n === name);
 

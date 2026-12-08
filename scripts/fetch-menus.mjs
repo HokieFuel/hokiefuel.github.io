@@ -311,11 +311,9 @@ export function parseNutrition(json) {
 }
 
 /* ---------------- main ---------------- */
-export async function run({ outFile } = {}) {
-  const date = easternDate();
-  const locations = await getJSON(`${MENU_API}/Locations.aspx`);
+/** Fetch one day's menus, nutrition and hours for every location. */
+async function fetchDay(date, locations) {
   const result = { date: date.iso, generatedAt: new Date().toISOString(), source: "foodpro.students.vt.edu", locations: [] };
-
   for (const loc of locations) {
     try {
       const menu = await getJSON(`${MENU_API}/MenuAtLocation.aspx?locationNum=${loc.locationNum}&dtdate=${encodeURIComponent(date.us)}`);
@@ -332,17 +330,38 @@ export async function run({ outFile } = {}) {
       try { hours = await getJSON(`${HOURS_API}/${loc.locationNum}/${date.iso}`); } catch (e) { console.warn(`  hours unavailable for ${loc.name}: ${e.message}`); }
       const built = buildLocation(loc, menu, nutrition, hours);
       result.locations.push(built);
-      console.log(`✓ ${built.name.padEnd(20)} ${String(built.items.length).padStart(4)} items  ${built.hours.map(h => h.title).join(", ") || "no hours listed"}`);
+      console.log(`✓ ${date.iso} ${built.name.padEnd(20)} ${String(built.items.length).padStart(4)} items  ${built.hours.map(h => h.title).join(", ") || "no hours listed"}`);
     } catch (e) {
-      console.error(`✗ ${loc.name}: ${e.message}`);
+      console.error(`✗ ${date.iso} ${loc.name}: ${e.message}`);
     }
   }
+  return result;
+}
 
-  if (!result.locations.some(l => l.items.length)) throw new Error("No menu items fetched; not overwriting today.json");
-  const file = outFile || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data", "today.json");
+/** Writes data/today.json and (when VT has posted it) data/tomorrow.json. */
+export async function run({ outFile, tomorrowFile } = {}) {
+  const today = easternDate();
+  const tomorrow = easternDate(new Date(Date.now() + 24 * 3600 * 1000));
+  const locations = await getJSON(`${MENU_API}/Locations.aspx`);
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data");
+  const count = r => r.locations.reduce((n, l) => n + l.items.length, 0);
+
+  const result = await fetchDay(today, locations);
+  if (!count(result)) throw new Error("No menu items fetched; not overwriting today.json");
+  const file = outFile || path.join(dir, "today.json");
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, JSON.stringify(result));
-  console.log(`\nWrote ${file} (${result.locations.reduce((n, l) => n + l.items.length, 0)} items, ${date.iso})`);
+  console.log(`\nWrote ${file} (${count(result)} items, ${today.iso})`);
+
+  // Tomorrow is a bonus: if it isn't posted yet, keep going without failing.
+  try {
+    const next = await fetchDay(tomorrow, locations);
+    if (count(next)) {
+      const tf = tomorrowFile || path.join(dir, "tomorrow.json");
+      await writeFile(tf, JSON.stringify(next));
+      console.log(`Wrote ${tf} (${count(next)} items, ${tomorrow.iso})`);
+    } else console.log(`Tomorrow's menu (${tomorrow.iso}) isn't posted yet.`);
+  } catch (e) { console.warn(`Tomorrow's menu skipped: ${e.message}`); }
   return result;
 }
 

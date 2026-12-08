@@ -32,7 +32,7 @@ jobs:
 
       - name: Commit updated data
         run: |
-          git add data/today.json            # stage first so a brand-new file counts as a change
+          git add data/today.json data/tomorrow.json 2>/dev/null || git add data/today.json   # stage first so a brand-new file counts as a change
           if git diff --cached --quiet; then
             echo "Menu unchanged."
             exit 0

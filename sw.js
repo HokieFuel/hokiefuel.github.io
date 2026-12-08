@@ -2,8 +2,8 @@
    - Makes the app installable and open instantly.
    - Always tries the network first for the app and today's menu, so students get updates;
      falls back to the last copy when they're offline (e.g. spotty Wi-Fi in a dining hall). */
-const VERSION = "hokiefuel-v1";
-const SHELL = ["./", "index.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/favicon-64.png"];
+const VERSION = "hokiefuel-v2";
+const SHELL = ["./", "index.html", "js/logic.js", "js/app.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png", "icons/favicon-64.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
